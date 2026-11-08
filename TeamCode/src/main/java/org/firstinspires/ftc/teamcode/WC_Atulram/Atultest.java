@@ -26,8 +26,8 @@ import org.firstinspires.ftc.teamcode.MecanumDrive;
 import java.util.Arrays;
 
 @Config   // (new) lets you tune the public static AIM_ numbers live in FTC Dashboard
-@TeleOp(name = "AAA_FSM Roadrunner Teleop_Atul")
-public class FSM_Tele_Atulram extends OpMode {
+@TeleOp(name = "AAA_FSM Roadrunner Teleop")
+public class Atultest extends OpMode {
 
     private MecanumDrive mecanumDrive;
 
@@ -62,7 +62,7 @@ public class FSM_Tele_Atulram extends OpMode {
 
     // IMU robotImu = null;
 
-    HuskyLens camera = null;
+    HuskyLens camera = null;   // (new) used by the hive auto-aim, see HIVE AUTO-AIM below
 
     private LiftState CurrentState;
     private boolean EmergencyStop;
@@ -109,7 +109,24 @@ public class FSM_Tele_Atulram extends OpMode {
     public static double action_wait = 0.1;
     public static double pause = 0.7;
 
-    //Husky Lens Codes from here
+    // =====================================================================================
+    // HIVE AUTO-AIM (new)
+    //
+    //   HOLD gamepad1 right bumper -> the robot turns by itself to face the hive's AprilTags.
+    //     - left stick still drives, and moving the right stick takes the turning back
+    //     - gamepad1 buzzes when the robot is lined up
+    //     - gamepad2 right bumper (HiveShoot) waits for the lock while the aim button is held
+    //
+    //   The HuskyLens only says WHERE the hive is. The turn itself runs on Roadrunner's heading
+    //   (localizer pose + spin speed), so camera lag can't make the robot wobble.
+    //
+    //   Tuning order (every AIM_ value can be edited live in FTC Dashboard):
+    //     1. Robot turns AWAY from the hive?        -> AIM_DIRECTION = -1
+    //     2. Stops short, then nudges again?        -> raise HUSKY_HFOV_DEG   (overshoots? lower it)
+    //     3. Wobbles around the target?             -> lower AIM_KP or raise AIM_KD
+    //     4. Stalls a little before the target?     -> raise AIM_KS
+    //     5. Shots land RIGHT of the hive?          -> raise AIM_TARGET_PX    (land LEFT? lower it)
+    // =====================================================================================
     private static final double HUSKY_WIDTH_PX = 320;   // HuskyLens image is 320 x 240
 
     public static double AIM_DIRECTION = 1.0;       // -1 if the robot turns away from the hive (camera upside down / facing backwards)
@@ -126,7 +143,8 @@ public class FSM_Tele_Atulram extends OpMode {
     public static double AIM_SHOOT_WAIT_S = 1.5;    // HiveShoot waits this long for the lock, then fires anyway
     public static int AIM_MAX_MISSES = 3;           // camera looks in a row with no tag before the lock is dropped
     public static int AIM_CLUSTER_GAP_PX = 45;      // tags closer together than this count as one hive cluster
-
+    // The HuskyLens can't read a tag's printed number (30-45). It reports 0 for tags it hasn't been taught and
+    // 1, 2, 3... (order learned) for ones you taught it. Set AIM_MIN_ID = 1 to ignore tags you haven't taught it.
     public static int AIM_MIN_ID = 0;
     public static int AIM_MAX_ID = 255;
 
@@ -196,7 +214,7 @@ public class FSM_Tele_Atulram extends OpMode {
         // (new) HuskyLens - optional: if it's missing from the config the robot still drives,
         // the aim button just does nothing.
         try {
-            camera = hardwareMap.get(HuskyLens.class, "huskylens");
+            camera = hardwareMap.get(HuskyLens.class, "HuskyLens");
             camera.selectAlgorithm(HuskyLens.Algorithm.TAG_RECOGNITION);
             telemetry.addData("HuskyLens", camera.knock()
                     ? "connected"
@@ -540,13 +558,6 @@ public class FSM_Tele_Atulram extends OpMode {
 
     // Basic Teleop Functions
     public void TeleOperations() {
-        if (gamepad2.dpad_up) {
-            Launcher.setPower(LAUNCHER_IN_POWER);        // keeps spinning one way
-        } else if (gamepad2.dpad_down) {
-            Launcher.setPower(LAUNCHER_REVERSE_POWER);   // keeps spinning the other way
-        } else if (gamepad2.dpad_right) {
-            Launcher.setPower(LAUNCHER_REST_POWER);      // stop it
-        }
 
         //Intake Motor and Grabber control
        /* if (gamepad1.right_bumper) {
