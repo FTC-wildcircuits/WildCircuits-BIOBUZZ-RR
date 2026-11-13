@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.WC_Atulram;
 
+import android.util.Size;
+
 import androidx.annotation.NonNull;
 
 import com.acmerobotics.dashboard.config.Config;
@@ -20,12 +22,19 @@ import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
 
+import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
+import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
+import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.teamcode.MecanumDrive;
+import org.firstinspires.ftc.vision.VisionPortal;
+import org.firstinspires.ftc.vision.apriltag.AprilTagDetection;
+import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor;
 
+import java.util.Collections;
 import java.util.List;
 
 @Config
-@TeleOp(name = "WC Atul - Husky Xbox")
+@TeleOp(name = "WC Atul - AprilTag Aim")
 public class FSM_Tele_Atulram extends OpMode {
 
     private MecanumDrive mecanumDrive;
@@ -116,16 +125,19 @@ public class FSM_Tele_Atulram extends OpMode {
     public static double action_wait = 0.1;
     public static double pause = 0.7;
 
-    // HuskyLens and reverse settings, tunable in FTC Dashboard.
+    // Camera and reverse settings, tunable in FTC Dashboard.
     public static double AIM_TARGET_X_PX = 160;
     public static double AIM_TURN_DIRECTION = 1; // Use -1 if the camera image X is reversed.
     public static double AIM_CAMERA_HFOV_DEG = 60;
     public static int AIM_GOAL_HUSKY_ID = -1;    // Any tag until a learned HuskyLens ID is selected.
+    public static int AIM_GOAL_C920_ID = -1;     // Set the printed goal tag ID to select it.
+    public static double AIM_C920_TARGET_BEARING_DEG = 0;
     public static double AIM_MIN_TURN = 0.15;
     public static double AIM_MAX_TURN = 0.32;
-    public static double BACKUP_DISTANCE_IN = 40;
-    public static double BACKUP_POWER = 0.52;
+    public static double BACKUP_DISTANCE_IN = 12;
+    public static double BACKUP_POWER = 0.63;
     public static int BACKUP_DIRECTION = 1; // Road Runner X direction away from the goal on this robot.
+    public static double BACKUP_RIGHT_DEG = 3.4; // Right of the direction of travel. Zero is straight.
     public static double BACKUP_FALLBACK_IN_PER_SEC = 18;
 
     private static final double CAMERA_READ_PERIOD_S = 0.08;
@@ -152,24 +164,40 @@ public class FSM_Tele_Atulram extends OpMode {
 
     private AimPhase aimPhase = AimPhase.OFF;
     private final ElapsedTime cameraTimer = new ElapsedTime();
+    private final ElapsedTime cameraFrameTimer = new ElapsedTime();
     private final ElapsedTime aimTimer = new ElapsedTime();
+    private VisionPortal visionPortal;
+    private AprilTagProcessor aprilTagProcessor;
+    private List<AprilTagDetection> webcamTags = Collections.emptyList();
     private HuskyLens.Block[] visibleTags = NO_TAGS;
-    private HuskyLens.Block aimTag;
+    private AimTarget aimTag;
     private Pose2d backupStart;
     private double turnTargetHeading;
     private double initialTurn;
     private double backupTarget;
     private double backupDirection;
+    private double backupAngle;
     private double backupProgress;
     private double lastBackupProgress;
     private double lastBackupProgressTime;
     private double aimForward;
+    private double aimStrafe;
     private double aimTurn;
     private boolean turnLimited;
     private boolean shotNeedsConfirmation;
     private boolean aimHasControl;
     private String cameraStatus = "not initialized";
     private String aimStatus = "tap gamepad1 D-pad up to arm";
+
+    private static final class AimTarget {
+        final int id;
+        final double turnRadians;
+
+        AimTarget(int id, double turnRadians) {
+            this.id = id;
+            this.turnRadians = turnRadians;
+        }
+    }
 
     @Override
     public void init() {
@@ -422,7 +450,7 @@ public class FSM_Tele_Atulram extends OpMode {
         }
         if (aimHasControl) {
             forward = aimForward;
-            strafe = 0;
+            strafe = aimStrafe;
             turn = aimTurn;
         } else if (gamepad1.dpad_down && !gamepad1.dpad_up && !driverOverride()) {
             forward = Math.copySign(MANUAL_BACKUP_POWER, BACKUP_DIRECTION);
@@ -448,6 +476,20 @@ public class FSM_Tele_Atulram extends OpMode {
 
     private void initializeCamera() {
         try {
+            WebcamName webcam = hardwareMap.tryGet(WebcamName.class, "Webcam 1");
+            if (webcam != null) {
+                aprilTagProcessor = new AprilTagProcessor.Builder()
+                        .setOutputUnits(DistanceUnit.INCH, AngleUnit.DEGREES)
+                        .build();
+                visionPortal = new VisionPortal.Builder()
+                        .setCamera(webcam)
+                        .setCameraResolution(new Size(640, 480))
+                        .addProcessor(aprilTagProcessor)
+                        .build();
+                cameraStatus = "Webcam 1 / opening";
+                return;
+            }
+
             camera = hardwareMap.tryGet(HuskyLens.class, "huskylens");
             if (camera == null) {
                 List<HuskyLens> cameras = hardwareMap.getAll(HuskyLens.class);
@@ -456,7 +498,7 @@ public class FSM_Tele_Atulram extends OpMode {
                 }
             }
             if (camera == null) {
-                cameraStatus = "configure an I2C HuskyLens named huskylens";
+                cameraStatus = "configure Webcam 1 or the I2C HuskyLens";
             } else if (!camera.knock()) {
                 camera = null;
                 cameraStatus = "no I2C reply - check cable and HuskyLens I2C mode";
@@ -471,7 +513,22 @@ public class FSM_Tele_Atulram extends OpMode {
     }
 
     private void pollCamera() {
-        if (camera == null || cameraTimer.seconds() < CAMERA_READ_PERIOD_S) {
+        if ((camera == null && visionPortal == null) || cameraTimer.seconds() < CAMERA_READ_PERIOD_S) {
+            return;
+        }
+        cameraTimer.reset();
+        if (visionPortal != null) {
+            VisionPortal.CameraState state = visionPortal.getCameraState();
+            cameraStatus = "Webcam 1 / " + state;
+            if (state == VisionPortal.CameraState.STREAMING) {
+                List<AprilTagDetection> freshTags = aprilTagProcessor.getFreshDetections();
+                if (freshTags != null) {
+                    webcamTags = freshTags;
+                    cameraFrameTimer.reset();
+                }
+            } else {
+                webcamTags = Collections.emptyList();
+            }
             return;
         }
         try {
@@ -482,26 +539,46 @@ public class FSM_Tele_Atulram extends OpMode {
             visibleTags = NO_TAGS;
             cameraStatus = "I2C read error: " + e.getClass().getSimpleName();
         }
-        cameraTimer.reset();
+        cameraFrameTimer.reset();
+    }
+
+    @Override
+    public void stop() {
+        if (visionPortal != null) {
+            visionPortal.close();
+        }
     }
 
     private void addVisionTelemetry() {
         boolean cameraPaused = aimPhase == AimPhase.TURN
                 || aimPhase == AimPhase.SETTLE || aimPhase == AimPhase.BACKUP;
-        telemetry.addData("HuskyLens", cameraPaused ? "using latched tag" : cameraStatus);
-        telemetry.addData(cameraPaused ? "Tags at lock" : "Tags seen", visibleTags.length);
-        for (int i = 0; i < visibleTags.length; i++) {
-            HuskyLens.Block tag = visibleTags[i];
-            telemetry.addData("Tag " + (i + 1), "Husky ID %d | x=%d y=%d | %dx%d px",
-                    tag.id, tag.x, tag.y, tag.width, tag.height);
+        telemetry.addData("Camera", cameraPaused ? "using latched tag" : cameraStatus);
+        boolean fresh = cameraPaused || cameraFrameTimer.seconds() <= CAMERA_MAX_AGE_S;
+        if (visionPortal != null) {
+            telemetry.addData("Tags seen", fresh ? webcamTags.size() : 0);
+            if (fresh) {
+                for (AprilTagDetection tag : webcamTags) {
+                    if (tag.ftcPose != null) {
+                        telemetry.addData("AprilTag " + tag.id, "bearing %+.1f deg | range %.1f in",
+                                tag.ftcPose.bearing, tag.ftcPose.range);
+                    } else {
+                        telemetry.addData("AprilTag " + tag.id, "no pose in SDK tag library");
+                    }
+                }
+            }
+        } else {
+            telemetry.addData(cameraPaused ? "Tags at lock" : "Tags seen", visibleTags.length);
+            for (HuskyLens.Block tag : visibleTags) {
+                telemetry.addData("Husky ID " + tag.id, "x=%d y=%d | %dx%d px",
+                        tag.x, tag.y, tag.width, tag.height);
+            }
         }
         telemetry.addData("Aim", aimStatus);
         if (aimTag != null && aimPhase != AimPhase.OFF) {
-            telemetry.addData("Locked tag", "ID %d | x %d | height %d px",
-                    aimTag.id, aimTag.x, aimTag.height);
+            telemetry.addData("Locked tag", "ID %d | turn %+.1f deg", aimTag.id, Math.toDegrees(initialTurn));
             telemetry.addData("Reverse (in)", "%.1f / %.1f", backupProgress, backupTarget);
             if (aimPhase == AimPhase.BACKUP) {
-                telemetry.addData("Reverse power / time", "%.2f / %.1f s", Math.abs(aimForward), aimTimer.seconds());
+                telemetry.addData("Reverse power / time", "%.2f / %.1f s", Math.hypot(aimForward, aimStrafe), aimTimer.seconds());
             }
         }
     }
@@ -509,6 +586,7 @@ public class FSM_Tele_Atulram extends OpMode {
     private void updateAim(Pose2d pose, boolean armPressed, boolean stopMechanismsPressed) {
         aimHasControl = false;
         aimForward = 0;
+        aimStrafe = 0;
         aimTurn = 0;
 
         if (CurrentState == LiftState.Stop || stopMechanismsPressed || gamepad1.dpad_down || driverOverride()) {
@@ -522,8 +600,8 @@ public class FSM_Tele_Atulram extends OpMode {
                 cancelAim("aim canceled - tap D-pad up to arm again");
                 return;
             }
-            if (camera == null || CurrentState == LiftState.HiveShoot) {
-                aimStatus = camera == null ? "camera unavailable" : "finish the shot before arming";
+            if ((camera == null && visionPortal == null) || CurrentState == LiftState.HiveShoot) {
+                aimStatus = CurrentState == LiftState.HiveShoot ? "finish the shot before arming" : "camera unavailable";
                 return;
             }
             aimPhase = AimPhase.ARMED;
@@ -543,7 +621,7 @@ public class FSM_Tele_Atulram extends OpMode {
         aimHasControl = true;
         switch (aimPhase) {
             case ARMED:
-                HuskyLens.Block target = cameraTimer.seconds() <= CAMERA_MAX_AGE_S ? pickGoalTag() : null;
+                AimTarget target = cameraFrameTimer.seconds() <= CAMERA_MAX_AGE_S ? pickGoalTag() : null;
                 if (target != null) {
                     latchTag(target, pose);
                 } else if (aimTimer.seconds() >= ARM_TIMEOUT_S) {
@@ -590,18 +668,14 @@ public class FSM_Tele_Atulram extends OpMode {
         }
     }
 
-    private void latchTag(HuskyLens.Block tag, Pose2d pose) {
+    private void latchTag(AimTarget tag, Pose2d pose) {
         aimTag = tag;
         backupTarget = Range.clip(BACKUP_DISTANCE_IN, 12, 72);
         backupDirection = Math.copySign(1, BACKUP_DIRECTION);
+        backupAngle = Math.toRadians(Range.clip(BACKUP_RIGHT_DEG, -15, 15));
         backupProgress = 0;
 
-        double halfFov = Math.toRadians(Range.clip(AIM_CAMERA_HFOV_DEG, 30, 110)) / 2;
-        double focalLength = 160 / Math.tan(halfFov);
-        double tagBearing = Math.atan2(tag.x - 160, focalLength);
-        double targetBearing = Math.atan2(AIM_TARGET_X_PX - 160, focalLength);
-        initialTurn = Range.clip(-AIM_TURN_DIRECTION * (tagBearing - targetBearing),
-                -MAX_TURN_RAD, MAX_TURN_RAD);
+        initialTurn = Range.clip(tag.turnRadians, -MAX_TURN_RAD, MAX_TURN_RAD);
         turnTargetHeading = pose.heading.toDouble() + initialTurn;
         turnLimited = false;
 
@@ -623,7 +697,7 @@ public class FSM_Tele_Atulram extends OpMode {
     }
 
     private void updateBackup(Pose2d pose) {
-        double heading = backupStart.heading.toDouble();
+        double heading = backupStart.heading.toDouble() - backupAngle;
         double dx = pose.position.x - backupStart.position.x;
         double dy = pose.position.y - backupStart.position.y;
         backupProgress = backupDirection * (dx * Math.cos(heading) + dy * Math.sin(heading));
@@ -645,7 +719,9 @@ public class FSM_Tele_Atulram extends OpMode {
         } else {
             double power = Range.clip(BACKUP_POWER, 0.25, 0.65);
             double remainingFraction = Range.clip((backupTarget - lastBackupProgress) / BACKUP_SLOW_ZONE_IN, 0, 1);
-            aimForward = backupDirection * Math.max(0.25, power * remainingFraction);
+            double signedPower = backupDirection * Math.max(0.25, power * remainingFraction);
+            aimForward = signedPower * Math.cos(backupAngle);
+            aimStrafe = -signedPower * Math.sin(backupAngle);
         }
     }
 
@@ -667,7 +743,27 @@ public class FSM_Tele_Atulram extends OpMode {
         return Math.atan2(Math.sin(radians), Math.cos(radians));
     }
 
-    private HuskyLens.Block pickGoalTag() {
+    private AimTarget pickGoalTag() {
+        if (visionPortal != null) {
+            AprilTagDetection best = null;
+            double bestError = Double.POSITIVE_INFINITY;
+            for (AprilTagDetection tag : webcamTags) {
+                if (tag.ftcPose == null || (AIM_GOAL_C920_ID >= 0 && tag.id != AIM_GOAL_C920_ID)) {
+                    continue;
+                }
+                double error = Math.abs(tag.ftcPose.bearing - AIM_C920_TARGET_BEARING_DEG);
+                if (error < bestError) {
+                    best = tag;
+                    bestError = error;
+                }
+            }
+            if (best == null) {
+                return null;
+            }
+            double turn = AIM_TURN_DIRECTION * (best.ftcPose.bearing - AIM_C920_TARGET_BEARING_DEG);
+            return new AimTarget(best.id, Math.toRadians(turn));
+        }
+
         HuskyLens.Block best = null;
         double bestScore = Double.POSITIVE_INFINITY;
         for (HuskyLens.Block tag : visibleTags) {
@@ -681,7 +777,14 @@ public class FSM_Tele_Atulram extends OpMode {
                 bestScore = score;
             }
         }
-        return best;
+        if (best == null) {
+            return null;
+        }
+        double halfFov = Math.toRadians(Range.clip(AIM_CAMERA_HFOV_DEG, 30, 110)) / 2;
+        double focalLength = 160 / Math.tan(halfFov);
+        double tagBearing = Math.atan2(best.x - 160, focalLength);
+        double targetBearing = Math.atan2(AIM_TARGET_X_PX - 160, focalLength);
+        return new AimTarget(best.id, -AIM_TURN_DIRECTION * (tagBearing - targetBearing));
     }
 
     private void cancelAim(String reason) {
