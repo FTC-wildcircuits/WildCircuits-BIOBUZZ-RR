@@ -26,7 +26,6 @@ import org.firstinspires.ftc.teamcode.MecanumDrive;
 import java.util.Arrays;
 
 @Config   // (new) lets you tune the public static AIM_ numbers live in FTC Dashboard
-//@TeleOp(name = "AAA_FSM Roadrunner Teleop")
 public class Atultest extends OpMode {
 
     private MecanumDrive mecanumDrive;

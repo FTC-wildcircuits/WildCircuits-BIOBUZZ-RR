@@ -25,7 +25,6 @@ import org.firstinspires.ftc.teamcode.MecanumDrive;
 import java.util.Arrays;
 
 @Config
-//@TeleOp(name = "AAA_FSM Roadrunner Teleop_Atul")
 public class AbhiBESTtele extends OpMode {
 
     private MecanumDrive mecanumDrive;
@@ -140,12 +139,6 @@ public class AbhiBESTtele extends OpMode {
     public static double AIM_BACKUP_TIMEOUT_S = 1.25;
 
     private enum AimPhase {
-        SEARCHING,
-        CENTERING,
-        BACKING_UP,
-        VERIFYING,
-        READY,
-        ABORTED
     }
 
     private AimPhase aimPhase = AimPhase.SEARCHING;

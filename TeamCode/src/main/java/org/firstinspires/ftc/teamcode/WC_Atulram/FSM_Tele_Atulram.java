@@ -17,7 +17,6 @@ import org.firstinspires.ftc.vision.apriltag.AprilTagDetection;
 import org.firstinspires.ftc.vision.apriltag.AprilTagPoseRaw;
 
 @Config
-//@TeleOp(name = "WC Atul - AprilTag Aim" )
 public class FSM_Tele_Atulram extends OpMode {
     // Road Runner axes: forward, left, counterclockwise. The old backup was +X,
     // so this starts with the camera looking toward the robot's -X end.
