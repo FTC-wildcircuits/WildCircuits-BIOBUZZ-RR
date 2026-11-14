@@ -16,6 +16,7 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.IMU;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.util.ElapsedTime;
@@ -23,7 +24,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.teamcode.MecanumDrive;
 
-//@TeleOp(name = "AAAAAA_FSM drive oriented Teleop")
+@TeleOp(name = "AAAAAA_FSM drive oriented Teleop")
 public class FSM_Tele_Drive_Oriented_Yatharth extends OpMode {
 
     private MecanumDrive mecanumDrive;
@@ -75,9 +76,9 @@ public class FSM_Tele_Drive_Oriented_Yatharth extends OpMode {
 //    public double GRABBERR_REST_POWER = 0.0;
 //    public double GRABBERL_REVERSE_POWER = -1.0;
 //    public double GRABBERR_REVERSE_POWER = -1.0;
-    public double LAUNCHER_IN_POWER = 0.2;
+    public double LAUNCHER_IN_POWER = 1.0;
     public double LAUNCHER_REST_POWER = 0.0;
-    public double LAUNCHER_REVERSE_POWER = -0.2;
+    public double LAUNCHER_REVERSE_POWER = -1.0;
     public boolean launchtimerstarted = false;
 
     // Timer Variables
@@ -90,9 +91,9 @@ public class FSM_Tele_Drive_Oriented_Yatharth extends OpMode {
     public double servoPosition = 0.0;
 
     // Motor Variablesn
-    public double SHOOTER_SHOOT_POWER = 0.475;
+    public double SHOOTER_SHOOT_POWER = 0.55045;
     public double SHOOTER_REST_POWER = 0.0;
-    public double SHOOTER_REVERSE_POWER = -0.475;
+    public double SHOOTER_REVERSE_POWER = -0.55045;
     public double INTAKE_IN_POWER = 1.0;
     public double INTAKE_SHOOT_POWER = 1.0;
     public double INTAKE_REST_POWER = 0.0;
@@ -103,7 +104,7 @@ public class FSM_Tele_Drive_Oriented_Yatharth extends OpMode {
 
     // Wait Variables
     public static double action_wait = 0.1;
-    public static double pause = 0.7;
+    public static double pause = 1.5;
 
     @Override
     public void init() {
@@ -137,7 +138,7 @@ public class FSM_Tele_Drive_Oriented_Yatharth extends OpMode {
         Shooter.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
 
         Intake = hardwareMap.get(DcMotor.class, "Intake");
-        Intake.setDirection(DcMotor.Direction.REVERSE);
+        Intake.setDirection(DcMotor.Direction.FORWARD);
         //Intake.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         Intake.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
 
@@ -149,7 +150,7 @@ public class FSM_Tele_Drive_Oriented_Yatharth extends OpMode {
 //        GrabberR.setDirection(CRServo.Direction.REVERSE);
 
         Launcher = hardwareMap.get(CRServo.class, "Launcher");
-        Launcher.setDirection(CRServo.Direction.REVERSE);
+        Launcher.setDirection(CRServo.Direction.FORWARD);
 
         // Initialize the IMU for Field-Centric Drive
         robotImu = hardwareMap.get(IMU.class, "imu");
@@ -303,36 +304,34 @@ public class FSM_Tele_Drive_Oriented_Yatharth extends OpMode {
 
     // Driving Using Roadrunner MecanumDrive Class
     public void move() {
-        // Allow the driver to reset the "forward" direction by pressing Options
-        if (gamepad1.options) {
-            robotImu.resetYaw();
-        }
+        // Defining variable for the motor's power
+        double lfPower;
+        double rfPower;
+        double rbPower;
+        double lbPower;
 
-        // Grab current heading from RoadRunner's localizer pose estimator (which utilizes the IMU)
-        Pose2d currentPose = mecanumDrive.localizer.getPose();
-        double heading = currentPose.heading.toDouble();
-
-        // Get the robot's current heading from the IMU in radians
-       // double heading = robotImu.getRobotYawPitchRollAngles().getYaw(AngleUnit.RADIANS);
-
-        //Driving
-        double x = -gamepad1.left_stick_y;
-        double y = gamepad1.left_stick_x;
+        // POV Mode uses left stick to go forward, and right stick to turn.
+        // - This uses basic math to combine motions and is easier to drive straight.
+        double y = -gamepad1.left_stick_y;
+        double x = gamepad1.left_stick_x;
         double rx = gamepad1.right_stick_x;
 
-        // Rotate the joystick vector by the negative of the robot's heading
-        double rotX = x * Math.cos(-heading) - y * Math.sin(-heading);
-        double rotY = x * Math.sin(-heading) + y * Math.cos(-heading);
+        // Denominator is the largest motor power (absolute value) or 1
+        // This ensures all the powers maintain the same ratio,
+        // but only if at least one is out of the range [-1, 1]
 
-        //Strafe Correction Multiplier
-        double STRAFE_CORRECTION = 1.1;
-        rotX = rotX * STRAFE_CORRECTION;
+        double denominator = Math.max(Math.abs(y) + Math.abs(x) + Math.abs(rx), 1);
 
-        PoseVelocity2d drivePower = new PoseVelocity2d(new Vector2d(rotX, rotY), rx);
+        lfPower = (y + x + rx) / denominator;
+        lbPower = (y - x + rx) / denominator;
+        rfPower = (y - x - rx) / denominator;
+        rbPower = (y + x - rx) / denominator;
 
-        // Use MecanumDrive class to drive the robot
-        mecanumDrive.setDrivePowers(drivePower);
-        mecanumDrive.updatePoseEstimate(); // Update the drive to apply motor powers
+        // Setting all the drive motors to their power
+        lf_drive.setPower(lfPower);
+        lb_drive.setPower(lbPower);
+        rf_drive.setPower(rfPower);
+        rb_drive.setPower(rbPower);
     }
 
     // Basic Teleop Functions- Define once coding is completed based on what is needed

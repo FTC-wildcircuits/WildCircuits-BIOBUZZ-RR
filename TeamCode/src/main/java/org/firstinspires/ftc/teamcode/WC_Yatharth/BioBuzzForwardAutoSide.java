@@ -4,7 +4,7 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.hardware.DcMotor;
 
-@Autonomous(name = "BIOBUZZ Oct10 Auton Side", group = "BIOBUZZ")
+//@Autonomous(name = "BIOBUZZ Oct10 Auton Side", group = "BIOBUZZ")
 public class BioBuzzForwardAutoSide extends LinearOpMode {
 
     private DcMotor lf_drive;

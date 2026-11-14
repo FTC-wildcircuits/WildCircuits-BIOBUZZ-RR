@@ -24,7 +24,7 @@ import org.firstinspires.ftc.teamcode.Subsystems.Subsystem_Shooter;
 
 import org.firstinspires.ftc.teamcode.MecanumDrive;
 
-@TeleOp(name = "AAA_FSM Roadrunner Teleop")
+//@TeleOp(name = "AAA_FSM Roadrunner SS Teleop")
 public class FSM_Tele_Subsystems_Yatharth extends OpMode {
 
     private MecanumDrive mecanumDrive;

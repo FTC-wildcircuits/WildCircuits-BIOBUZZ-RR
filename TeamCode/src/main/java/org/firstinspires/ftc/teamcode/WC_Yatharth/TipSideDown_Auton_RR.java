@@ -47,7 +47,7 @@ public class TipSideDown_Auton_RR extends LinearOpMode {
     public double GRABBERR_REST_POWER = 0.0;
     public double GRABBERL_REVERSE_POWER = -1.0;
     public double GRABBERR_REVERSE_POWER = -1.0;
-    public double LAUNCHER_IN_POWER = 0.2;
+    public double LAUNCHER_IN_POWER = 1.0;
     public double LAUNCHER_REST_POWER = 0.0;
     public double LAUNCHER_REVERSE_POWER = -1.0;
     public boolean launchtimerstarted = false;
@@ -62,9 +62,9 @@ public class TipSideDown_Auton_RR extends LinearOpMode {
     public double servoPosition = 0.0;
 
     // Motor Variables
-    public double SHOOTER_SHOOT_POWER = 0.475;
+    public double SHOOTER_SHOOT_POWER = 0.55045;
     public double SHOOTER_REST_POWER = 0.0;
-    public double SHOOTER_REVERSE_POWER = -0.35;
+    public double SHOOTER_REVERSE_POWER = -0.55045;
     public double INTAKE_IN_POWER = 1.0;
     public double INTAKE_REST_POWER = 0.0;
     public double INTAKE_REVERSE_POWER = -1.0;
@@ -73,7 +73,7 @@ public class TipSideDown_Auton_RR extends LinearOpMode {
 
     // Wait Variables
     public static double action_wait = 0.1;
-    public static double pause = 0.5;
+    public static double pause = 2.0;
 
     @Override
     public void runOpMode() throws InterruptedException {
@@ -124,9 +124,9 @@ public class TipSideDown_Auton_RR extends LinearOpMode {
         Actions.runBlocking(
                 new SequentialAction(
                         drive.actionBuilder(new Pose2d(0,0,Math.toRadians(0)))
-                                .lineToX(2)
+                                .lineToX(-4.4)
                                 .build(),
-                        new SleepAction(13),
+                        new SleepAction(10),
 
                         // Start the shooter first
                         new TipSideUp_Auton_RR.MotorActionContinuous(Shooter,SHOOTER_SHOOT_POWER),
@@ -146,12 +146,13 @@ public class TipSideDown_Auton_RR extends LinearOpMode {
                                 new TipSideUp_Auton_RR.MotorActionContinuous(Intake,INTAKE_REST_POWER)
                         ),
 
-                        drive.actionBuilder(new Pose2d(2,0,Math.toRadians(0)))
-                                .strafeTo(new Vector2d(10, 25))
+                        drive.actionBuilder(new Pose2d(-4.4,0,Math.toRadians(0)))
+                                .strafeTo(new Vector2d(-15, 47))
                                 .build()
 
                         )
         );
+        PoseStorage.currentPose = drive.localizer.getPose();
     }
 
     // Servo action build for roadrunner to use

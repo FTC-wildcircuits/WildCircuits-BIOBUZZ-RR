@@ -1,4 +1,3 @@
-
 package org.firstinspires.ftc.teamcode.Subsystems;
 
 import androidx.annotation.NonNull;
@@ -11,7 +10,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 
 public class Subsystem_Shooter {
 
-    private DcMotor Shooter;
+    private final DcMotor shooter;
 
     public double SHOOTER_SHOOT_POWER = 0.55;
     public double SHOOTER_REST_POWER = 0.0;
@@ -20,67 +19,98 @@ public class Subsystem_Shooter {
     public double ShooterMotorTimer = 1.2;
 
     public Subsystem_Shooter(HardwareMap hardwareMap) {
-
-        Shooter = hardwareMap.get(DcMotor.class, "Shooter");
-
-        Shooter.setDirection(DcMotor.Direction.FORWARD);
-        Shooter.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        shooter = hardwareMap.get(DcMotor.class, "Shooter");
+        shooter.setDirection(DcMotor.Direction.FORWARD);
+        shooter.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
     }
 
-    // SHOOT FORWARD
-    public class Shoot_Forward implements Action {
+    public void setPower(double power) {
+        shooter.setPower(power);
+    }
 
-        private ElapsedTime timer = new ElapsedTime();
+    public double getPower() {
+        return shooter.getPower();
+    }
+
+    // ==========================================
+    // ROADRUNNER ACTIONS
+    // ==========================================
+
+    // SHOOT FORWARD
+    public static class Shoot_Forward implements Action {
+        private final DcMotor motor;
+        private final double time;
+        private final double power;
+        private final double restPower;
+        private ElapsedTime timer = null; // Lazy initialization
+
+        public Shoot_Forward(Subsystem_Shooter shooterSubsystem) {
+            this.motor = shooterSubsystem.shooter;
+            this.time = shooterSubsystem.ShooterMotorTimer;
+            this.power = shooterSubsystem.SHOOTER_SHOOT_POWER;
+            this.restPower = shooterSubsystem.SHOOTER_REST_POWER;
+        }
 
         @Override
         public boolean run(@NonNull TelemetryPacket telemetryPacket) {
+            if (timer == null) {
+                timer = new ElapsedTime(); // Starts counting right when the action executes
+            }
 
-            if (timer.seconds() < ShooterMotorTimer) {
-
-                Shooter.setPower(SHOOTER_SHOOT_POWER);
-
+            if (timer.seconds() < time) {
+                motor.setPower(power);
                 return true;
-
             } else {
-
-                Shooter.setPower(SHOOTER_REST_POWER);
-
+                motor.setPower(restPower);
                 return false;
             }
         }
     }
 
     // SHOOT IN REVERSE
-    public class Shoot_Reverse implements Action {
+    public static class Shoot_Reverse implements Action {
+        private final DcMotor motor;
+        private final double time;
+        private final double power;
+        private final double restPower;
+        private ElapsedTime timer = null;
 
-        private ElapsedTime timer = new ElapsedTime();
+        public Shoot_Reverse(Subsystem_Shooter shooterSubsystem) {
+            this.motor = shooterSubsystem.shooter;
+            this.time = shooterSubsystem.ShooterMotorTimer;
+            this.power = shooterSubsystem.SHOOTER_REVERSE_POWER;
+            this.restPower = shooterSubsystem.SHOOTER_REST_POWER;
+        }
 
         @Override
         public boolean run(@NonNull TelemetryPacket telemetryPacket) {
+            if (timer == null) {
+                timer = new ElapsedTime();
+            }
 
-            if (timer.seconds() < ShooterMotorTimer) {
-
-                Shooter.setPower(SHOOTER_REVERSE_POWER);
-
+            if (timer.seconds() < time) {
+                motor.setPower(power);
                 return true;
-
             } else {
-
-                Shooter.setPower(SHOOTER_REST_POWER);
-
+                motor.setPower(restPower);
                 return false;
             }
         }
     }
 
     // STOP SHOOTER
-    public class Shooter_Stop implements Action {
+    public static class Shooter_Stop implements Action {
+        private final DcMotor motor;
+        private final double restPower;
+
+        public Shooter_Stop(Subsystem_Shooter shooterSubsystem) {
+            this.motor = shooterSubsystem.shooter;
+            this.restPower = shooterSubsystem.SHOOTER_REST_POWER;
+        }
 
         @Override
         public boolean run(@NonNull TelemetryPacket telemetryPacket) {
-
-            Shooter.setPower(SHOOTER_REST_POWER);
-
+            motor.setPower(restPower);
             return false;
         }
     }

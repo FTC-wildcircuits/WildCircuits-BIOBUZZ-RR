@@ -59,14 +59,16 @@ public class TipSideUp_Auton_RR extends LinearOpMode {
     public int CRGrabberTimer = 10;
     public int CRLauncherTimer = 10;
     public int IntakeMotorTimer = 10;
-    public int ShooterMotorTimer = 10;
+
+
+    public double ShooterMotorTimer = 20;
     double launcherclip;
     public double servoPosition = 0.0;
 
     // Motor Variables
-    public double SHOOTER_SHOOT_POWER = 0.55;
+    public double SHOOTER_SHOOT_POWER = 0.55045;
     public double SHOOTER_REST_POWER = 0.0;
-    public double SHOOTER_REVERSE_POWER = -0.55;
+    public double SHOOTER_REVERSE_POWER = -0.55045;
     public double INTAKE_IN_POWER = 1.0;
     public double INTAKE_REST_POWER = 0.0;
     public double INTAKE_REVERSE_POWER = -1.0;
@@ -75,7 +77,7 @@ public class TipSideUp_Auton_RR extends LinearOpMode {
 
     // Wait Variables
     public static double action_wait = 0.1;
-    public static double pause = 0.5;
+    public static double pause = 2.0;
 
     @Override
     public void runOpMode() throws InterruptedException {
@@ -104,7 +106,7 @@ public class TipSideUp_Auton_RR extends LinearOpMode {
 //        GrabberR.setDirection(CRServo.Direction.FORWARD);
 
         Launcher = hardwareMap.get(CRServo.class, "Launcher");
-        Launcher.setDirection(CRServo.Direction.REVERSE);
+        Launcher.setDirection(CRServo.Direction.FORWARD);
 
         // Initialize the HuskyLens and check communication
       /*  huskyLens = hardwareMap.get(HuskyLens.class, "HuskyLens");
@@ -132,7 +134,7 @@ public class TipSideUp_Auton_RR extends LinearOpMode {
                 new SequentialAction(
                         //Move to the shooting position
                         drive.actionBuilder(new Pose2d(0,0,Math.toRadians(0)))
-                                .lineToX(-6)
+                                .lineToX(-4.4)
                                 .build(),
 
                         // Start the shooter first
@@ -159,15 +161,16 @@ public class TipSideUp_Auton_RR extends LinearOpMode {
                                 .build(),*/
 
                         //Drive to Parking
-                        drive.actionBuilder(new Pose2d(-6,0,Math.toRadians(0)))
+                        drive.actionBuilder(new Pose2d(-4.4,0,Math.toRadians(0)))
                                 .strafeToLinearHeading(new Vector2d(-10,-24), Math.toRadians(0))
-                                .strafeTo(new Vector2d(-110, -50))
+                                .strafeTo(new Vector2d(-95, -50))
                                 .build()
 
                         //Shut down Intake
                         //new MotorActionContinuous(Intake,INTAKE_REST_POWER)
                 )
         );
+        PoseStorage.currentPose = drive.localizer.getPose();
     }
 
     // Servo action build for roadrunner to use
