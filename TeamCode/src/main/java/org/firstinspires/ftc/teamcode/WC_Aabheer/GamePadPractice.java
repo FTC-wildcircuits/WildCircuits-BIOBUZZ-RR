@@ -1,6 +1,8 @@
 package org.firstinspires.ftc.teamcode.WC_Aabheer;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
+@Disabled
 
 public class GamePadPractice extends OpMode{
     @Override
